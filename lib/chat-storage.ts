@@ -199,6 +199,9 @@ export type ChatMessage = {
         diceFace?: number;        // 骰子点数（1-6），气泡翻滚后定格并与全屏动效一致
         pokeSender?: string;      // 拍一拍发起人名字
         pokeTarget?: string;      // 拍一拍目标名字
+        contactCardCharacterId?: string;
+        contactIntroduction?: boolean;
+        contactIntroductionNote?: string;
         contactCardName?: string; // 名片被推荐人名字（渲染时按推荐人同世界实时解析，未建档也可成卡）
         senderName?: string;      // 转账发起人显示名（群聊）
         recipientId?: string;     // 转账收款人角色 ID
@@ -259,8 +262,14 @@ export type ChatMessage = {
         blacklistEvent?: "block" | "unblock"; // 仿真拉黑系统事件类型（私聊：用户拉黑/解除拉黑角色）
         blacklistCharacterName?: string; // 拉黑事件发生时的角色名（用于事件详情与上下文）
         blacklistUserName?: string;      // 拉黑事件发生时的用户名（用于事件详情与上下文）
+        receiptAnimationPlayed?: boolean;
+        musicTrackId?: string;
+        musicDuration?: number;
+        musicLastPosition?: number;
         musicTitle?: string;      // 音乐标题
         musicArtist?: string;     // 音乐歌手
+        xiaohongshuNoteId?: string;
+        xiaohongshuComments?: import("./xiaohongshu-types").XiaohongshuComment[];
         musicCoverUrl?: string;   // 分享时歌曲在 Music App 中的封面
         xiaohongshuAuthor?: string;       // 小红书分享作者
         xiaohongshuTitle?: string;        // 小红书分享标题
@@ -310,7 +319,9 @@ export type ChatMessage = {
         appName?: string;
         appCardTitle?: string;
         twitterPostSnapshot?:import("./twitter-storage").TwitterSnapshot;
-        cityDiarySnapshot?: {title:string;text:string;handle:string;photos?:string[]};
+        cityDiarySnapshot?: {id?:string;createdAt?:string;translation?:string;title:string;text:string;handle:string;photos?:string[];photoDescriptions?:string[]};
+        novelChapterSnapshot?: import("./shared-snapshot").NovelChapterSnapshot;
+        weverseReplaySnapshot?: import("./shared-snapshot").WeverseReplaySnapshot;
         appCardBody?: string;
         appCardSummary?: string;
         appCardTone?: string;
@@ -1565,6 +1576,9 @@ export function pushChatMessage(msg: Omit<ChatMessage, "id" | "createdAt" | "sta
     // Auto update session last message only for records that can produce a list preview.
     // 优化：直接增量更新内存会话缓存并异步写单条，避免每次发送都走 loadChatSessions +
     // saveChatSessions 触发全量会话预览重算（会话/消息多了以后会明显卡顿）。
+    if (newMsg.mediaType === "music_share" && !newMsg.mediaData?.musicTrackId) {
+        void import("./music-card-data").then(module => module.bindMusicCard(newMsg));
+    }
     const preview = getChatMessagePreview(newMsg);
     const sessIdx = _sessionsCache.findIndex(s => s.id === msg.sessionId);
     if (sessIdx !== -1 && isSessionPreviewCandidate(newMsg)) {
@@ -2069,6 +2083,11 @@ export function clearChatSessionMessages(sessionId: string) {
 function dispatchDeletedMessages(messages: ChatMessage[]): void {
     if (typeof window === "undefined" || messages.length === 0) return;
     window.dispatchEvent(new CustomEvent(CHAT_MESSAGES_DELETED_EVENT, { detail: { messages } }));
+    // Run after deletion using a dynamic import to avoid a chat-storage circular dependency.
+    // Only card-created world relations are removed; independent links are untouched.
+    if (messages.some(m => m.mediaType === "contact_card" && m.mediaData?.contactIntroduction)) {
+        void import("./contact-introduction").then(module => module.unlinkDeletedIntroductionCards(messages));
+    }
     for (const message of messages) {
         emitChatPluginEvent("message.deleted", { id: message.id, sessionId: message.sessionId });
     }
@@ -2228,6 +2247,17 @@ export function updateMessageMediaStatus(messageId: string, newStatus: "pending"
     if (idx !== -1) {
         _messagesCache[idx] = { ..._messagesCache[idx], mediaData: { ..._messagesCache[idx].mediaData, status: newStatus } };
         dbPutMessage(_messagesCache[idx]);
+    }
+}
+
+/** Persist the last valid position on each fixed-song message, including unmounted cards. */
+export function syncSharedMusicPosition(trackId: string, position: number, duration: number) {
+    if (!trackId || !Number.isFinite(position) || position < 0) return;
+    for (const message of _messagesCache) {
+        if (message.mediaType !== "music_share" || message.mediaData?.musicTrackId !== trackId) continue;
+        message.mediaData = { ...message.mediaData, musicLastPosition: position,
+            ...(Number.isFinite(duration) && duration > 0 ? { musicDuration: duration } : {}) };
+        dbPutMessage(message);
     }
 }
 
