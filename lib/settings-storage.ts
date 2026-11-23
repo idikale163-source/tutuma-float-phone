@@ -1,3 +1,5 @@
+// Share 076: character bindings inherit preset text and override only module enabled flags.
+import {applyPresetModuleOverrides} from "./preset-module-overrides";
 import { loadCharacters, saveCharacters } from "./character-storage";
 import { scopeUserIdentity, isUserKnowledgeLevel, userKnowledgeLevel } from "./user-knowledge";
 import type {
@@ -18,7 +20,7 @@ import type {
     PromptOrderEntry,
 } from "./settings-types";
 import type { UserIdentity } from "@/components/settings/user-identity";
-import { createBuiltinPreset, BUILTIN_PRESET_VERSION } from "./builtin-preset";
+import { createBuiltinPreset, BUILTIN_PRESET_VERSION, repairBuiltinChatImmersion } from "./builtin-preset";
 import {
     NOVELAI_DEFAULT_MODEL,
     NOVELAI_DEFAULT_NOISE_SCHEDULE,
@@ -201,11 +203,11 @@ function stripRemovedBuiltinFeaturePrompts(preset: PresetConfig): PresetConfig {
     return { ...preset, prompts, prompt_order: promptOrder };
 }
 
-export function loadPresets(): PresetConfig[] {
+export function loadPresets(characterId?:string): PresetConfig[] {
     if (typeof window === "undefined") return [];
     try {
         const cachedPresets = readPresetsCache();
-        const presets: PresetConfig[] = cachedPresets.map(stripDeprecatedPresetFields).map(stripRemovedBuiltinFeaturePrompts);
+        const presets: PresetConfig[] = cachedPresets.map(stripDeprecatedPresetFields).map(stripRemovedBuiltinFeaturePrompts).map(repairBuiltinChatImmersion);
         let shouldPersistCleanup = JSON.stringify(cachedPresets) !== JSON.stringify(presets);
 
         // Ensure built-in preset exists and is up-to-date
@@ -226,7 +228,7 @@ export function loadPresets(): PresetConfig[] {
             savePresets(presets);
         }
 
-        return presets;
+        return characterId ? presets.map(preset=>applyPresetModuleOverrides(preset,loadBindingConfig(),characterId)) : presets;
     } catch {
         return [];
     }
