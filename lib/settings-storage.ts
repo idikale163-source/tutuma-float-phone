@@ -670,6 +670,7 @@ export function loadApiConfigs(): ApiConfig[] {
 export function saveApiConfigs(configs: ApiConfig[]): void {
     if (typeof window === "undefined") return;
     kvSet(API_CONFIGS_KEY, JSON.stringify(configs.map(normalizeApiConfig)));
+    window.dispatchEvent(new Event("settings-api-configs-updated"));
 }
 
 // --- Voice Configs ──────────────────────────────────────────
@@ -725,6 +726,7 @@ export const DEFAULT_IMAGE_GENERATION_SETTINGS: ImageGenerationSettings = {
         presets: [DEFAULT_NOVELAI_PRESET],
     },
     characterReferences: {},
+    userReferences: {},
     imageHosting: {
         provider: "none",
         imgbbApiKey: "",
@@ -788,6 +790,22 @@ function normalizeImageGenerationSettings(settings: Partial<ImageGenerationSetti
                     y: Math.max(0, Math.min(1, crop.y)),
                     size,
                 }
+                : { x: 0.27, y: 0.12, size: 0.46 },
+        };
+    }
+    const rawUserRefs = settings?.userReferences && typeof settings.userReferences === "object" ? settings.userReferences : {};
+    const userRefs: ImageGenerationSettings["characterReferences"] = {};
+    for (const [identityId, rawRef] of Object.entries(rawUserRefs)) {
+        if (!rawRef || typeof rawRef !== "object") continue;
+        const crop = rawRef.faceCrop;
+        userRefs[identityId] = {
+            assetId: typeof rawRef.assetId === "string" && rawRef.assetId ? rawRef.assetId : undefined,
+            updatedAt: typeof rawRef.updatedAt === "number" ? rawRef.updatedAt : Date.now(),
+            featurePrompt: typeof rawRef.featurePrompt === "string" ? rawRef.featurePrompt : "",
+            enabled: rawRef.enabled !== false,
+            faceCrop: crop && typeof crop.x === "number" && typeof crop.y === "number"
+                ? { x: Math.max(0, Math.min(1, crop.x)), y: Math.max(0, Math.min(1, crop.y)),
+                    size: Math.max(0.18, Math.min(1, typeof crop.size === "number" ? crop.size : 0.46)) }
                 : { x: 0.27, y: 0.12, size: 0.46 },
         };
     }
@@ -859,6 +877,7 @@ function normalizeImageGenerationSettings(settings: Partial<ImageGenerationSetti
         activeOpenAiPresetId,
         novelai,
         characterReferences: refs,
+        userReferences: userRefs,
         imageHosting: {
             ...DEFAULT_IMAGE_GENERATION_SETTINGS.imageHosting,
             ...hosting,

@@ -243,6 +243,7 @@ export type ImageGenerationSettings = {
     activeOpenAiPresetId?: string;
     // NovelAI 模式配置
     novelai?: NovelAiSettings;
+    userReferences?: Record<string, ImageGenerationSettings["characterReferences"][string]>;
     characterReferences: Record<string, {
         assetId?: string;
         updatedAt: number;
@@ -341,7 +342,7 @@ export type BindingConfig = {
     memorySummaryApiConfigId?: string;
     /** Auxiliary API: used for embedding/vector recall (global, not per-character) */
     embeddingApiConfigId?: string;
-    /** Only used to index Photos uploads and re-analyze library photos. */
+    /** Used for Photos indexing/re-analysis and explicit offline manual recognition. */
     photoVisionApiConfigId?: string;
     /** Auxiliary API: used by the mascot assistant (global, not per-character) */
     mascotApiConfigId?: string;

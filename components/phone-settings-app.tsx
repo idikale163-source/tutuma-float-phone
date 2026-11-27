@@ -1,4 +1,5 @@
 "use client";
+import { loadKeepAlive, saveKeepAlive } from "@/lib/keep-alive";
 import {isAndroidApp} from "@/lib/android-runtime";
 import {AndroidSettings} from "./settings/android-settings";
 
@@ -122,6 +123,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
     const [timeAware, setTimeAware] = useState(true);
     const [promptViewerEnabled, setPromptViewerEnabled] = useState(false);
     const [quickActionEnabled, setQuickActionEnabled] = useState(false);
+    const [errorDiagnosticsEnabled, setErrorDiagnosticsEnabled] = useState(false);
     const [floatingDockEnabled, setFloatingDockEnabled] = useState(false);
     const [floatingDockSheetOpen, setFloatingDockSheetOpen] = useState(false);
     const [keepAlive, setKeepAlive] = useState(false);
@@ -249,6 +251,12 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
         onNotice(next ? "已开启快捷操作" : "已关闭快捷操作");
     }, [onNotice]);
 
+    const handleErrorDiagnosticsChange = useCallback((next: boolean) => {
+        setErrorDiagnosticsEnabled(next);
+        saveChatAppSettings({ ...loadChatAppSettings(), errorDiagnosticsEnabled: next });
+        onNotice(next ? "错误诊断已开启，请再试一次刚才的操作" : "错误诊断已关闭");
+    }, [onNotice]);
+
     const handleFloatingDockChange = useCallback((next: boolean) => {
         setFloatingDockEnabled(next);
         saveChatAppSettings({ ...loadChatAppSettings(), floatingDockEnabled: next });
@@ -257,9 +265,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
 
     const handleKeepAliveChange = useCallback((next: boolean) => {
         setKeepAlive(next);
-        
-        // use-weixin-bridge 监听这个事件来起停保活（与微信 Bot 的启用状态无关）
-        
+        saveKeepAlive(next);
         onNotice(next ? "已开启后台保活" : "已关闭后台保活");
     }, [onNotice]);
 
@@ -367,8 +373,9 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
         setTimeAware(settings.timeAware !== false);
         setPromptViewerEnabled(settings.promptViewerEnabled === true);
         setQuickActionEnabled(settings.quickActionEnabled === true);
+        setErrorDiagnosticsEnabled(settings.errorDiagnosticsEnabled === true);
         setFloatingDockEnabled(settings.floatingDockEnabled === true);
-        
+        setKeepAlive(loadKeepAlive());
     }, []);
 
     // Listen for mascot navigation mode (e.g. jump to worldbook/regex tab)
@@ -417,8 +424,9 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                             <h3 className="settings-menu-section-title">Data & Rules</h3>
                             <div className="mt-[10px] flex flex-col gap-3">
                                 <CardGrid
-                                    items={SETTINGS_MENU.filter(item => ["presets", "worldbook", "regex", "data", "voiceFavorites", "aiBehavior", "contentPrompts"].includes(item.id)).map(makeCardItem)}
+                                    items={SETTINGS_MENU.filter(item => ["presets", "worldbook", "regex", "voiceFavorites", "aiBehavior", "contentPrompts"].includes(item.id)).map(makeCardItem)}
                                 />
+                                <FeaturedCard item={{...makeCardItem(SETTINGS_MENU.find(item => item.id === "data")!),desc:"导入、导出与备份"}} />
                                 <FeaturedCard item={bindingFeaturedItem} />
                             </div>
                         </div>
@@ -452,6 +460,16 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                     <div className="card-featured-desc">控制全局历史事件流中是否注入时间戳</div>
                                 </div>
                                 <Toggle checked={timeAware} onChange={handleTimeAwareChange} className="settings-toggle-control" />
+                            </div>
+                            <div className="app-card card-featured settings-toggle-card">
+                                <span className="card-icon card-icon-glass">
+                                    <GlassIcon name="keep-alive" />
+                                </span>
+                                <div className="card-featured-body">
+                                    <div className="card-featured-label">后台保活</div>
+                                    <div className="card-featured-desc">切到后台时尽量保持网页运行，主动消息与轮询不中断</div>
+                                </div>
+                                <Toggle checked={keepAlive} onChange={handleKeepAliveChange} className="settings-toggle-control" />
                             </div>
                             
                         </div>
@@ -513,6 +531,14 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                     <span className="menu-right settings-tools-menu-toggle">
                                         <Toggle checked={quickActionEnabled} onChange={handleQuickActionChange} className="settings-toggle-control" />
                                     </span>
+                                </div>
+                                <div className="menu-item settings-tools-menu-item">
+                                    <span className="card-icon card-icon-glass"><Activity size={20} strokeWidth={1.8} /></span>
+                                    <span className="settings-tools-menu-copy">
+                                        <span className="menu-label appearance-menu-item-label">错误诊断悬浮球</span>
+                                        <span className="menu-desc settings-tools-menu-desc">遇到报错时开启，再试一次并查看排查建议</span>
+                                    </span>
+                                    <span className="menu-right settings-tools-menu-toggle"><Toggle checked={errorDiagnosticsEnabled} onChange={handleErrorDiagnosticsChange} className="settings-toggle-control" /></span>
                                 </div>
                             </div>
                         </div>
