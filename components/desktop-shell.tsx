@@ -955,16 +955,11 @@ function getKeyboardTargetRect(element: HTMLElement): KeyboardTargetRect {
   };
 }
 
-function useAndroidCaretKeyboardLift() {
+function useMobileCaretKeyboardLift() {
   useEffect(() => {
     if (typeof window === "undefined" || typeof document === "undefined") return;
 
     const root = document.documentElement;
-    if (!/Android/i.test(navigator.userAgent)) {
-      root.style.removeProperty("--mobile-keyboard-lift");
-      return;
-    }
-
     const mobileMq = window.matchMedia(MOBILE_SHELL_MQ);
     const viewport = window.visualViewport;
     let focusedElement: HTMLElement | null = null;
@@ -990,7 +985,10 @@ function useAndroidCaretKeyboardLift() {
         return;
       }
 
-      if(element.closest('.city-editor')){applyLift(0);return;}
+      if (element.closest(".city-editor, .ti-overlay")) {
+        applyLift(0);
+        return;
+      }
       const keyboardTop = viewport.offsetTop + viewport.height;
       const keyboardInset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
       const targetRect = getKeyboardTargetRect(element);
@@ -1001,6 +999,14 @@ function useAndroidCaretKeyboardLift() {
         return;
       }
 
+      const shell = element.closest(".phone-shell-wrap");
+      if (!shell) {
+        applyLift(0);
+        if (targetRect.bottom + gap > keyboardTop) {
+          element.scrollIntoView({ block: "center", inline: "nearest" });
+        }
+        return;
+      }
       const naturalBottom = targetRect.bottom + currentLift;
       const neededLift = Math.max(0, naturalBottom + gap - keyboardTop);
       applyLift(Math.min(keyboardInset, neededLift));
@@ -1093,7 +1099,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets, initialL
   const handleMusicOverlayControllerChange = useCallback((controller: MusicOverlayController | null) => {
     musicOverlayControllerRef.current = controller;
   }, []);
-  useAndroidCaretKeyboardLift();
+  useMobileCaretKeyboardLift();
   const [startupLocked,setStartupLocked] = useState(() => initialLockEnabled ?? loadPhoneLock().enabled);
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
   const [layout, setLayout] = useState<DesktopLayout>(DEFAULT_LAYOUT);
