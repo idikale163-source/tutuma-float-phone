@@ -106,3 +106,30 @@ jobs:
           path: apk-output/*.apk
           if-no-files-found: error
           retention-days: 7
+
+      - name: Publish APK to GitHub Release (public direct download)
+        env:
+          VERSION_NAME: ${{ steps.signing.outputs.version_name }}
+          VERSION_CODE: ${{ steps.signing.outputs.version_code }}
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_NAME: ${{ steps.name.outputs.artifact_name }}
+        run: |
+          set -euo pipefail
+          TAG="v${VERSION_NAME}-vc${VERSION_CODE}-run${GITHUB_RUN_NUMBER}-${GITHUB_SHA:0:7}"
+          APK="apk-output/${ARTIFACT_NAME}.apk"
+          test -s "$APK"
+          get_id() {
+            curl -sf -H "Authorization: Bearer ${GH_TOKEN}" "$1" \
+              | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{console.log(JSON.parse(d).id||'')}catch(e){console.log('')}})"
+          }
+          RELEASE_ID=$(get_id "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" || true)
+          if [ -z "${RELEASE_ID}" ]; then
+            RELEASE_ID=$(curl -sf -X POST "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases" \
+              -H "Authorization: Bearer ${GH_TOKEN}" -H "Content-Type: application/json" \
+              -d "{\"tag_name\":\"${TAG}\",\"name\":\"${TAG}\",\"body\":\"Personal signed release APK (auto-published by CI)\"}" \
+              | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{console.log(JSON.parse(d).id)})")
+          fi
+          curl -sf -X POST "https://uploads.github.com/repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?name=${ARTIFACT_NAME}.apk" \
+            -H "Authorization: Bearer ${GH_TOKEN}" -H "Content-Type: application/octet-stream" \
+            --data-binary "@${APK}"
+          echo "Direct download: https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${ARTIFACT_NAME}.apk" >> "$GITHUB_STEP_SUMMARY"
